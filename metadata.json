@@ -1,0 +1,6 @@
+{
+  "name": "Realistic Truck Simulator Mobile",
+  "description": "Realistic 3D mobile truck driving simulator with detailed truck cabins, 12-speed dual-range transmission, trailer coupling, cargo delivery missions, AI highway traffic, dynamic weather, and mobile touch controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
