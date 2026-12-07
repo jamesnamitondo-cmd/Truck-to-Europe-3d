@@ -16,10 +16,11 @@ import {
   WeatherType,
   DeliveryJob,
   GameSettings,
-  TruckTelemetry,
-  CameraView
+  TruckTelemetry
 } from './types/game';
 import { soundEngine } from './audio/SoundEngine';
+import { useAndroidRuntime } from './hooks/useAndroidRuntime';
+import { OfflineIndicator } from './components/PWAInstallButton';
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement>(null);
@@ -55,8 +56,13 @@ export default function App() {
     return saved ? parseInt(saved, 10) : 5000;
   });
 
-  const [activeTruckType, setActiveTruckType] = useState<TruckType>('euro_cabover');
-  const [truckColor, setTruckColor] = useState<string>('#2563eb');
+  const [activeTruckType, setActiveTruckType] = useState<TruckType>(() => {
+    const saved = localStorage.getItem('truck_sim_truck');
+    return saved === 'american_conventional' ? 'american_conventional' : 'euro_cabover';
+  });
+  const [truckColor, setTruckColor] = useState<string>(() => {
+    return localStorage.getItem('truck_sim_color') || '#2563eb';
+  });
   const [activeJob, setActiveJob] = useState<DeliveryJob | null>(null);
   const [completedJob, setCompletedJob] = useState<DeliveryJob | null>(null);
   const [inGasStation, setInGasStation] = useState<boolean>(false);
@@ -69,21 +75,30 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isMissionCompleteOpen, setIsMissionCompleteOpen] = useState(false);
 
-  // Settings (default High for realistic graphics; auto-scales to Low on <=3GB RAM devices)
+  // Settings (auto-scales to Low on <=3GB RAM devices and persists user preferences)
   const [settings, setSettings] = useState<GameSettings>(() => {
     const devMem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
     const defaultGraphics = devMem && devMem <= 3 ? 'low' : 'high';
-    return {
+    const base: GameSettings = {
       graphics: defaultGraphics,
       controlMode: 'wheel',
-    transmission: 'automatic',
-    soundVolume: 0.8,
-    engineVolume: 0.7,
-    musicVolume: 0.5,
-    steeringSensitivity: 1.0,
-    metricUnits: true,
-    showFps: true
+      transmission: 'automatic',
+      soundVolume: 0.8,
+      engineVolume: 0.7,
+      musicVolume: 0.5,
+      steeringSensitivity: 1.0,
+      metricUnits: true,
+      showFps: true
     };
+    try {
+      const saved = localStorage.getItem('truck_sim_settings');
+      if (saved) {
+        return { ...base, ...JSON.parse(saved) };
+      }
+    } catch {
+      // Ignore invalid JSON
+    }
+    return base;
   });
 
   // Keyboard input tracking
@@ -107,8 +122,12 @@ export default function App() {
 
     engineRef.current = engine;
 
-    // Apply initial settings & title screen showcase camera
+    // Apply initial saved truck, settings & title screen showcase camera
+    if (activeTruckType !== 'euro_cabover' || truckColor !== '#2563eb') {
+      engine.spawnTruck(activeTruckType, truckColor, '#e5e7eb');
+    }
     engine.setGraphicsPreset(settings.graphics);
+    engine.physics.isAutomatic = settings.transmission === 'automatic';
     engine.setWeather(currentWeather);
     engine.setCameraView('orbit');
 
@@ -118,10 +137,137 @@ export default function App() {
     };
   }, []);
 
-  // Save Cash to local storage
+  // Save Cash, Truck, and Settings to local storage
   useEffect(() => {
     localStorage.setItem('truck_sim_cash', playerCash.toString());
   }, [playerCash]);
+
+  useEffect(() => {
+    localStorage.setItem('truck_sim_truck', activeTruckType);
+  }, [activeTruckType]);
+
+  useEffect(() => {
+    localStorage.setItem('truck_sim_color', truckColor);
+  }, [truckColor]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('truck_sim_settings', JSON.stringify(settings));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [settings]);
+
+  // Native Android 14 Lifecycle: Hardware Back, Landscape Lock, Fullscreen, Background Memory Trim
+  useAndroidRuntime({
+    isPlaying: gameState === 'playing',
+    onHardwareBack: () => {
+      if (isMissionCompleteOpen) {
+        setIsMissionCompleteOpen(false);
+        return true;
+      }
+      if (isSettingsOpen) {
+        setIsSettingsOpen(false);
+        return true;
+      }
+      if (isGarageOpen) {
+        setIsGarageOpen(false);
+        return true;
+      }
+      if (isJobsOpen) {
+        setIsJobsOpen(false);
+        return true;
+      }
+      if (gameState === 'playing') {
+        setGameState('title');
+        engineRef.current?.setCameraView('orbit');
+        return true;
+      }
+      return false;
+    },
+    onAppBackground: () => {
+      engineRef.current?.setPaused(true);
+      engineRef.current?.trimMemory();
+      soundEngine.suspend();
+    },
+    onAppResume: () => {
+      engineRef.current?.setPaused(false);
+      if (gameState === 'playing') {
+        soundEngine.resume();
+      }
+    }
+  });
+
+  // Bluetooth Gamepad Controller Support (Xbox / DualSense / Android BT Controllers)
+  useEffect(() => {
+    let rafId = 0;
+    let prevCam = false;
+    let prevLights = false;
+    let prevHorn = false;
+    let hasGamepad = false;
+
+    const pollGamepad = () => {
+      if (!hasGamepad) return;
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const gp = pads.find((p) => p && p.connected);
+      if (gp && engineRef.current && gameState === 'playing') {
+        const rawSteer = gp.axes[0] ?? 0;
+        const steer = Math.abs(rawSteer) > 0.12 ? -rawSteer * settings.steeringSensitivity : 0;
+        const rt = gp.buttons[7]?.value ?? 0;
+        const lt = gp.buttons[6]?.value ?? 0;
+        const handbrake = !!gp.buttons[0]?.pressed;
+
+        engineRef.current.currentInputs.steer = Math.max(-1, Math.min(1, steer));
+        engineRef.current.currentInputs.throttle = rt > 0.08 ? rt : 0;
+        engineRef.current.currentInputs.brake = lt > 0.08 ? lt : 0;
+        engineRef.current.currentInputs.handbrake = handbrake;
+
+        const camBtn = !!gp.buttons[3]?.pressed; // Y / Triangle
+        if (camBtn && !prevCam) engineRef.current.cycleCameraView();
+        prevCam = camBtn;
+
+        const lightsBtn = !!gp.buttons[1]?.pressed; // B / Circle
+        if (lightsBtn && !prevLights) {
+          engineRef.current.physics.headlights = !engineRef.current.physics.headlights;
+        }
+        prevLights = lightsBtn;
+
+        const hornBtn = !!gp.buttons[2]?.pressed; // X / Square
+        if (hornBtn !== prevHorn) {
+          soundEngine.playAirHorn(hornBtn);
+        }
+        prevHorn = hornBtn;
+      }
+      rafId = requestAnimationFrame(pollGamepad);
+    };
+
+    const startIfConnected = () => {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      if (pads.some((p) => p && p.connected) && !hasGamepad) {
+        hasGamepad = true;
+        rafId = requestAnimationFrame(pollGamepad);
+      }
+    };
+
+    const onConnect = () => startIfConnected();
+    const onDisconnect = () => {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      if (!pads.some((p) => p && p.connected)) {
+        hasGamepad = false;
+        cancelAnimationFrame(rafId);
+      }
+    };
+
+    window.addEventListener('gamepadconnected', onConnect);
+    window.addEventListener('gamepaddisconnected', onDisconnect);
+    startIfConnected();
+
+    return () => {
+      window.removeEventListener('gamepadconnected', onConnect);
+      window.removeEventListener('gamepaddisconnected', onDisconnect);
+      cancelAnimationFrame(rafId);
+    };
+  }, [gameState, settings.steeringSensitivity]);
 
   // 2. Continuous Keyboard Polling for Desktop testing
   const updateKeyboardInputs = useCallback(() => {
@@ -201,29 +347,29 @@ export default function App() {
   }, [updateKeyboardInputs]);
 
   // Touch Input Handlers from HUD
-  const handleSetSteer = (val: number) => {
+  const handleSetSteer = useCallback((val: number) => {
     if (engineRef.current) {
       engineRef.current.currentInputs.steer = val;
     }
-  };
+  }, []);
 
-  const handleSetThrottle = (val: number) => {
+  const handleSetThrottle = useCallback((val: number) => {
     if (engineRef.current) {
       engineRef.current.currentInputs.throttle = val;
     }
-  };
+  }, []);
 
-  const handleSetBrake = (val: number) => {
+  const handleSetBrake = useCallback((val: number) => {
     if (engineRef.current) {
       engineRef.current.currentInputs.brake = val;
     }
-  };
+  }, []);
 
-  const handleSetHandbrake = (val: boolean) => {
+  const handleSetHandbrake = useCallback((val: boolean) => {
     if (engineRef.current) {
       engineRef.current.currentInputs.handbrake = val;
     }
-  };
+  }, []);
 
   // Switch Truck
   const handleSelectTruckType = (type: TruckType) => {
@@ -447,6 +593,14 @@ export default function App() {
         currentWeather={currentWeather}
         onUpdateSettings={handleUpdateSettings}
         onChangeWeather={handleSelectWeather}
+        onReturnToMenu={
+          gameState === 'playing'
+            ? () => {
+                setGameState('title');
+                engineRef.current?.setCameraView('orbit');
+              }
+            : undefined
+        }
       />
 
       <MissionCompleteModal
@@ -454,6 +608,8 @@ export default function App() {
         cargoDamage={telemetry.cargoDamage}
         onCollectPayout={handleCollectPayout}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }

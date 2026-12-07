@@ -9,8 +9,9 @@
 
 import React, { useEffect } from 'react';
 import { TruckType, WeatherType } from '../types/game';
-import { Play, Truck, Sparkles, Navigation } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { soundEngine } from '../audio/SoundEngine';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleScreenProps {
   onStartGame: () => void;
@@ -45,16 +46,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     <div className="absolute inset-0 z-40 flex flex-col justify-between p-5 sm:p-8 bg-gradient-to-t from-slate-950/85 via-transparent to-slate-950/55 pointer-events-auto select-none text-white font-sans">
       {/* Top Bar: Fleet Status & Hero Lockup */}
       <div className="flex flex-col gap-4 max-w-6xl mx-auto w-full">
-        <div className="flex justify-between items-center w-full">
+        <div className="flex justify-between items-center w-full gap-2">
           <div className="flex items-center gap-2 bg-slate-900/80 border border-slate-700/80 px-3 py-1.5 rounded-lg">
             <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
             <span className="text-xs font-bold tracking-wider text-slate-200 uppercase">
               3GB RAM Optimized · Ready to Drive
             </span>
           </div>
-          <div className="bg-slate-900/80 border border-slate-700/80 px-3 py-1.5 rounded-lg text-right">
-            <span className="text-[10px] text-slate-400 uppercase tracking-widest mr-2">Bank:</span>
-            <span className="font-mono font-bold text-emerald-400">${playerCash.toLocaleString()}</span>
+          <div className="flex items-center gap-2">
+            <PWAInstallButton compact />
+            <div className="bg-slate-900/80 border border-slate-700/80 px-3 py-1.5 rounded-lg text-right">
+              <span className="text-[10px] text-slate-400 uppercase tracking-widest mr-2">Bank:</span>
+              <span className="font-mono font-bold text-emerald-400">${playerCash.toLocaleString()}</span>
+            </div>
           </div>
         </div>
 

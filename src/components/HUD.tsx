@@ -95,6 +95,10 @@ export const HUD: React.FC<HUDProps> = ({
   const [isDraggingWheel, setIsDraggingWheel] = useState(false);
   const [handbrakeActive, setHandbrakeActive] = useState(false);
   const [isHornActive, setIsHornActive] = useState(false);
+  const [tiltSteerVal, setTiltSteerVal] = useState(0);
+  const [tiltNeedsPermission, setTiltNeedsPermission] = useState(false);
+  const tiltZeroOffsetRef = useRef<number>(0);
+  const rawTiltRef = useRef<number>(0);
 
   const wheelRef = useRef<HTMLDivElement>(null);
   const wheelCenterRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -150,6 +154,73 @@ export const HUD: React.FC<HUDProps> = ({
       window.removeEventListener('mouseup', handleWheelEnd);
     };
   }, [isDraggingWheel, handleWheelMove, handleWheelEnd]);
+
+  // Device Tilt Steering Mode (Android/iOS DeviceOrientationEvent)
+  useEffect(() => {
+    if (settings.controlMode !== 'tilt') {
+      setTiltSteerVal(0);
+      setTiltNeedsPermission(false);
+      return;
+    }
+
+    const DeviceOrient = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+    if (DeviceOrient && typeof DeviceOrient.requestPermission === 'function') {
+      setTiltNeedsPermission(true);
+    }
+
+    const handleOrientation = (e: DeviceOrientationEvent) => {
+      const angle = window.screen?.orientation?.angle ?? 0;
+      let rawDeg = 0;
+      if (angle === 90) {
+        rawDeg = -(e.beta ?? 0);
+      } else if (angle === 270 || angle === -90) {
+        rawDeg = e.beta ?? 0;
+      } else {
+        rawDeg = -(e.gamma ?? 0);
+      }
+
+      rawTiltRef.current = rawDeg;
+      const adjusted = rawDeg - tiltZeroOffsetRef.current;
+      const deadzone = 2.5;
+      let norm = 0;
+      if (Math.abs(adjusted) > deadzone) {
+        const effective = adjusted - Math.sign(adjusted) * deadzone;
+        norm = Math.max(-1, Math.min(1, (effective / 28) * settings.steeringSensitivity));
+      }
+      setTiltSteerVal(norm);
+      onSetSteer(norm);
+    };
+
+    window.addEventListener('deviceorientation', handleOrientation);
+    return () => {
+      window.removeEventListener('deviceorientation', handleOrientation);
+      onSetSteer(0);
+    };
+  }, [settings.controlMode, settings.steeringSensitivity, onSetSteer]);
+
+  const handleEnableTiltPermission = async () => {
+    const DeviceOrient = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>;
+    };
+    if (DeviceOrient?.requestPermission) {
+      try {
+        const res = await DeviceOrient.requestPermission();
+        if (res === 'granted') {
+          setTiltNeedsPermission(false);
+        }
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  const handleRecenterTilt = () => {
+    tiltZeroOffsetRef.current = rawTiltRef.current;
+    setTiltSteerVal(0);
+    onSetSteer(0);
+  };
 
   // Horn action
   const handleHornDown = () => {
@@ -444,23 +515,60 @@ export const HUD: React.FC<HUDProps> = ({
                 {/* Top Center Wheel Stripe Indicator */}
                 <div className="absolute top-0 w-3 h-2 bg-red-500 rounded-sm"></div>
               </div>
+            ) : settings.controlMode === 'tilt' ? (
+              <div className="flex flex-col items-center gap-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 min-w-[144px]">
+                <div className="flex items-center justify-between w-full text-[10px] font-bold text-sky-400 uppercase tracking-wider">
+                  <span>Tilt Steer</span>
+                  <button
+                    onClick={handleRecenterTilt}
+                    className="flex items-center gap-1 text-[10px] text-slate-300 hover:text-white bg-slate-800 px-1.5 py-0.5 rounded border border-slate-600 cursor-pointer"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    <span>Zero</span>
+                  </button>
+                </div>
+                <div className="relative w-28 h-3 bg-slate-800 rounded-full border border-slate-600 overflow-hidden">
+                  <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-slate-500 -translate-x-1/2" />
+                  <div
+                    className="absolute top-0.5 bottom-0.5 w-4 rounded-full bg-sky-400 transition-transform duration-75"
+                    style={{
+                      left: 'calc(50% - 8px)',
+                      transform: `translateX(${-tiltSteerVal * 44}px)`
+                    }}
+                  />
+                </div>
+                {tiltNeedsPermission ? (
+                  <button
+                    onClick={handleEnableTiltPermission}
+                    className="text-[10px] font-bold bg-sky-600 hover:bg-sky-500 text-white px-2 py-1 rounded cursor-pointer"
+                  >
+                    Allow Motion Sensor
+                  </button>
+                ) : (
+                  <span className="text-[10px] text-slate-400">Tilt device left / right</span>
+                )}
+              </div>
             ) : (
               <div className="flex gap-2">
                 <button
-                  onMouseDown={() => onSetSteer(-1)}
+                  onMouseDown={() => onSetSteer(1)}
                   onMouseUp={() => onSetSteer(0)}
-                  onTouchStart={() => onSetSteer(-1)}
+                  onMouseLeave={() => onSetSteer(0)}
+                  onTouchStart={() => onSetSteer(1)}
                   onTouchEnd={() => onSetSteer(0)}
-                  className="w-16 h-24 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl font-black text-xl text-sky-400 cursor-pointer active:scale-95 transition-transform"
+                  onTouchCancel={() => onSetSteer(0)}
+                  className="w-16 h-24 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl font-black text-xl text-sky-400 cursor-pointer active:scale-95 transition-transform touch-none"
                 >
                   ◀
                 </button>
                 <button
-                  onMouseDown={() => onSetSteer(1)}
+                  onMouseDown={() => onSetSteer(-1)}
                   onMouseUp={() => onSetSteer(0)}
-                  onTouchStart={() => onSetSteer(1)}
+                  onMouseLeave={() => onSetSteer(0)}
+                  onTouchStart={() => onSetSteer(-1)}
                   onTouchEnd={() => onSetSteer(0)}
-                  className="w-16 h-24 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl font-black text-xl text-sky-400 cursor-pointer active:scale-95 transition-transform"
+                  onTouchCancel={() => onSetSteer(0)}
+                  className="w-16 h-24 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-xl font-black text-xl text-sky-400 cursor-pointer active:scale-95 transition-transform touch-none"
                 >
                   ▶
                 </button>

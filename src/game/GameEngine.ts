@@ -91,6 +91,8 @@ export class GameEngine {
 
   // Runtime loop state
   private isRunning: boolean = false;
+  private isPaused: boolean = false;
+  private isContextLost: boolean = false;
   private frameId: number = 0;
   private clock: THREE.Clock;
   private isSoftwareGl: boolean = false;
@@ -179,8 +181,10 @@ export class GameEngine {
       this.renderer.compile(this.scene, this.camera);
     }
 
-    // 8. Window resize observer
+    // 8. Window resize observer & WebGL context recovery (critical for 3GB RAM Android WebView)
     window.addEventListener('resize', this.onWindowResize);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
 
     // 9. Start Game Loop
     this.startLoop();
@@ -300,20 +304,55 @@ export class GameEngine {
     this.setCameraView(views[nextIdx]);
   }
 
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+    this.isContextLost = true;
+    this.setPaused(true);
+  };
+
+  private onContextRestored = () => {
+    this.isContextLost = false;
+    this.setPaused(false);
+  };
+
+  public setPaused(paused: boolean) {
+    if (this.isPaused === paused) return;
+    this.isPaused = paused;
+    if (paused) {
+      if (this.frameId) {
+        cancelAnimationFrame(this.frameId);
+        clearTimeout(this.frameId);
+        this.frameId = 0;
+      }
+      this.clock.stop();
+    } else if (this.isRunning && !this.isContextLost) {
+      this.clock.start();
+      this.scheduleNextTick();
+    }
+  }
+
+  public trimMemory() {
+    this.renderer.renderLists.dispose();
+  }
+
   public setGraphicsPreset(preset: GraphicsPreset) {
     if (preset === 'low') {
-      this.renderer.setPixelRatio(1.0);
+      // 3GB RAM Android WebView budget: 0.85x resolution scale cuts fragment fill ~28% while keeping DOM HUD sharp
+      this.renderer.setPixelRatio(0.85);
       this.renderer.shadowMap.enabled = false;
+      this.renderer.toneMappingExposure = 1.08;
       this.weatherController.setShadowsEnabled(false);
       this.usePostProcessing = false;
     } else if (preset === 'medium') {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
       this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+      this.renderer.toneMappingExposure = 1.05;
       this.weatherController.setShadowsEnabled(!this.isSoftwareGl);
       this.usePostProcessing = false;
     } else {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
       this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+      this.renderer.toneMappingExposure = 1.05;
       this.weatherController.setShadowsEnabled(!this.isSoftwareGl);
       this.usePostProcessing = !this.isSoftwareGl && this.composer !== null;
     }
@@ -323,12 +362,23 @@ export class GameEngine {
     this.weatherController.applyWeather(weather);
   }
 
+  private tickFn: (() => void) | null = null;
+
+  private scheduleNextTick() {
+    if (!this.tickFn || !this.isRunning || this.isPaused || this.isContextLost) return;
+    if (this.isSoftwareGl) {
+      this.afterDraw(this.tickFn);
+    } else {
+      this.frameId = requestAnimationFrame(this.tickFn);
+    }
+  }
+
   private startLoop() {
     this.isRunning = true;
     this.clock.start();
 
     const tick = () => {
-      if (!this.isRunning) return;
+      if (!this.isRunning || this.isPaused || this.isContextLost) return;
 
       const delta = Math.min(this.clock.getDelta(), 0.05);
 
@@ -361,18 +411,11 @@ export class GameEngine {
         this.renderer.render(this.scene, this.camera);
       }
 
-      if (this.isSoftwareGl) {
-        this.afterDraw(tick);
-      } else {
-        this.frameId = requestAnimationFrame(tick);
-      }
+      this.scheduleNextTick();
     };
 
-    if (this.isSoftwareGl) {
-      this.afterDraw(tick);
-    } else {
-      this.frameId = requestAnimationFrame(tick);
-    }
+    this.tickFn = tick;
+    this.scheduleNextTick();
   }
 
   private afterDraw(cb: () => void) {
@@ -699,6 +742,8 @@ export class GameEngine {
       clearTimeout(this.frameId);
     }
     window.removeEventListener('resize', this.onWindowResize);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.composer?.dispose();
     this.renderer.dispose();
   }

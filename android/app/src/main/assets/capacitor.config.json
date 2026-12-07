@@ -1,0 +1,13 @@
+{
+	"appId": "com.realistictrucksim.mobile",
+	"appName": "TruckSim3D",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#090d16",
+		"webContentsDebuggingEnabled": false
+	}
+}

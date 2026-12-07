@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1324" />
+      <stop offset="55%" stop-color="#0f1c36" />
+      <stop offset="100%" stop-color="#090d16" />
+    </linearGradient>
+    <linearGradient id="cabGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+    <linearGradient id="windshieldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e0f2fe" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bgGrad)" />
+  <!-- Highway horizon glow -->
+  <ellipse cx="256" cy="368" rx="185" ry="38" fill="#0ea5e9" fill-opacity="0.18" />
+  <!-- Road deck -->
+  <path d="M90 388 H422 L456 446 H56 Z" fill="#1e293b" />
+  <rect x="249" y="394" width="14" height="36" rx="4" fill="#f59e0b" />
+  <!-- Main Cab Body -->
+  <rect x="136" y="132" width="240" height="218" rx="28" fill="url(#cabGrad)" stroke="#7dd3fc" stroke-width="5" />
+  <!-- Roof Fairing / Visor -->
+  <path d="M158 108 H354 L372 136 H140 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="4" />
+  <!-- Roof Amber Clearance Lights -->
+  <circle cx="196" cy="122" r="6" fill="#fbbf24" />
+  <circle cx="256" cy="122" r="6" fill="#fbbf24" />
+  <circle cx="316" cy="122" r="6" fill="#fbbf24" />
+  <!-- Split Windshield -->
+  <rect x="158" y="154" width="90" height="70" rx="10" fill="url(#windshieldGrad)" />
+  <rect x="264" y="154" width="90" height="70" rx="10" fill="url(#windshieldGrad)" />
+  <!-- Chrome Grille -->
+  <rect x="186" y="246" width="140" height="76" rx="10" fill="#0f172a" stroke="#cbd5e1" stroke-width="5" />
+  <line x1="198" y1="264" x2="314" y2="264" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" />
+  <line x1="198" y1="284" x2="314" y2="284" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" />
+  <line x1="198" y1="304" x2="314" y2="304" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round" />
+  <!-- Side Mirrors -->
+  <rect x="102" y="162" width="22" height="74" rx="7" fill="#1e293b" stroke="#94a3b8" stroke-width="4" />
+  <rect x="388" y="162" width="22" height="74" rx="7" fill="#1e293b" stroke="#94a3b8" stroke-width="4" />
+  <!-- Headlights -->
+  <rect x="148" y="294" width="28" height="22" rx="6" fill="#fef08a" />
+  <rect x="336" y="294" width="28" height="22" rx="6" fill="#fef08a" />
+  <!-- Heavy Bumper -->
+  <rect x="126" y="328" width="260" height="32" rx="8" fill="#cbd5e1" />
+  <!-- Front Tires -->
+  <rect x="144" y="352" width="44" height="44" rx="8" fill="#090d16" stroke="#334155" stroke-width="3" />
+  <rect x="324" y="352" width="44" height="44" rx="8" fill="#090d16" stroke="#334155" stroke-width="3" />
+</svg>
